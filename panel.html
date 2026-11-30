@@ -87,6 +87,17 @@
   button.secondary:hover { border-color: var(--turquoise); color: var(--turquoise-deep); }
   button.danger { color: var(--critical); border-color: var(--critical-bg); }
   button.danger:hover { border-color: var(--critical); background: var(--critical-bg); }
+  .view-tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab-btn { font: inherit; font-weight: 600; font-size: 13.5px; color: var(--ink-soft); background: transparent; border: none; border-bottom: 2px solid transparent; padding: 10px 4px; cursor: pointer; margin-bottom: -1px; }
+  .tab-btn:hover { color: var(--turquoise-deep); }
+  .tab-btn.active { color: var(--turquoise-deep); border-bottom-color: var(--turquoise-deep); }
+  .bitacora-wrap { overflow-x: auto; }
+  .bitacora-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+  .bitacora-table th, .bitacora-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .bitacora-table th { background: var(--paper); font-weight: 600; color: var(--ink-soft); font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+  .bitacora-table tbody tr:last-child td { border-bottom: none; }
+  .bitacora-table td.muted { color: var(--ink-soft); }
+  .bitacora-table td.folio { font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
 
   .list { display: flex; flex-direction: column; gap: 10px; }
   .req { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow); cursor: pointer; }
@@ -216,6 +227,12 @@
 </div>
 
 <main>
+  <div class="view-tabs" id="view-tabs">
+    <button class="tab-btn active" data-view="list" type="button">Requisiciones</button>
+    <button class="tab-btn" data-view="bitacora" type="button">Bitácora</button>
+  </div>
+
+  <div id="view-tickets">
   <div class="stats" id="stats">
     <div class="stat" data-tone="pendiente"><div class="n" id="stat-pendiente">–</div><div class="l">Pendientes</div></div>
     <div class="stat" data-tone="autorizada"><div class="n" id="stat-autorizada">–</div><div class="l">Autorizadas</div></div>
@@ -246,6 +263,38 @@
   <div class="list" id="list"></div>
   <div class="empty" id="empty" hidden><strong>Sin requisiciones todavía</strong>Las que lleguen por correo o por el formulario, regístralas aquí con "+ Nueva requisición".</div>
   <div class="locked" id="locked" hidden><strong>Panel no disponible en esta vista</strong>Conecta este panel a tu backend de Google Apps Script para ver y gestionar las requisiciones.</div>
+  </div>
+
+  <div id="view-bitacora" hidden>
+    <div class="toolbar">
+      <input type="search" id="bit-search" placeholder="Buscar por folio, solicitante o empresa…">
+      <select id="bit-filter-estado">
+        <option value="">Todos los estados</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="autorizada">Autorizada</option>
+        <option value="rechazada">Rechazada</option>
+      </select>
+      <span class="spacer"></span>
+      <button class="secondary" id="bit-report-btn" type="button">Generar reporte (PDF)</button>
+    </div>
+    <div class="bitacora-wrap">
+      <table class="bitacora-table" id="bit-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Solicitante</th>
+            <th>Empresa</th>
+            <th>Creado</th>
+            <th>Cierre</th>
+            <th>Estado</th>
+            <th>Días</th>
+          </tr>
+        </thead>
+        <tbody id="bit-tbody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="bit-empty" hidden><strong>Sin requisiciones que coincidan</strong></div>
+  </div>
 </main>
 
 <div class="modal-backdrop" id="modal-backdrop" hidden>
@@ -587,6 +636,197 @@
       alert('No se pudo generar el reporte. Intenta de nuevo.');
     }
   });
+  var viewTabsEl = document.getElementById('view-tabs');
+  var viewTicketsEl = document.getElementById('view-tickets');
+  var viewBitacoraEl = document.getElementById('view-bitacora');
+  if (viewTabsEl) {
+    Array.prototype.forEach.call(viewTabsEl.querySelectorAll('.tab-btn'), function (btn) {
+      btn.addEventListener('click', function () {
+        Array.prototype.forEach.call(viewTabsEl.querySelectorAll('.tab-btn'), function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        var view = btn.dataset.view;
+        if (viewTicketsEl) viewTicketsEl.hidden = view !== 'list';
+        if (viewBitacoraEl) viewBitacoraEl.hidden = view !== 'bitacora';
+        if (view === 'bitacora') renderBitacora();
+      });
+    });
+  }
+
+  var bitSearchInput = document.getElementById('bit-search');
+  var bitFilterEstado = document.getElementById('bit-filter-estado');
+  var bitReportBtn = document.getElementById('bit-report-btn');
+  var bitTbody = document.getElementById('bit-tbody');
+  var bitEmpty = document.getElementById('bit-empty');
+
+  function bitS(v) { return (v === null || v === undefined) ? '' : String(v); }
+
+  function matchesBitFilters(r) {
+    var q = (bitSearchInput && bitSearchInput.value.trim().toLowerCase()) || '';
+    if (q) {
+      var hay = ((r.id || '') + ' ' + (r.solicitante || '') + ' ' + (r.empresa || '')).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    if (bitFilterEstado && bitFilterEstado.value && r.estado !== bitFilterEstado.value) return false;
+    return true;
+  }
+
+  function diasAbiertoReq(r) {
+    var inicio = r.receivedAt || null;
+    if (!inicio) return '';
+    var fin = r.fechaCierre || Date.now();
+    var dias = Math.max(0, Math.round((fin - inicio) / 86400000));
+    return String(dias);
+  }
+
+  function renderBitacora() {
+    if (!bitTbody) return;
+    var rows = allReqs.filter(matchesBitFilters).slice().sort(function (a, b) { return (b.receivedAt || 0) - (a.receivedAt || 0); });
+    bitTbody.innerHTML = '';
+    if (bitEmpty) bitEmpty.hidden = rows.length > 0;
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="folio">' + bitS(r.id) + '</td>' +
+        '<td>' + bitS(r.solicitante) + '</td>' +
+        '<td>' + bitS(r.empresa) + '</td>' +
+        '<td>' + bitS(fmtTime(r.receivedAt)) + '</td>' +
+        '<td class="' + (r.fechaCierre ? '' : 'muted') + '">' + (r.fechaCierre ? bitS(fmtTime(r.fechaCierre)) : 'Pendiente') + '</td>' +
+        '<td>' + bitS(ESTADO_LABEL[r.estado] || r.estado) + '</td>' +
+        '<td>' + diasAbiertoReq(r) + '</td>';
+      bitTbody.appendChild(tr);
+    });
+  }
+
+  function buildBitacoraFilename() {
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    return 'bitacora-requisiciones-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.pdf';
+  }
+
+  function generarReporteBitacoraPDF() {
+    if (!allReqs.length) {
+      alert('No hay requisiciones todavía para incluir en el reporte.');
+      return;
+    }
+    var reportReqs = allReqs.filter(matchesBitFilters).slice().sort(function (a, b) { return (b.receivedAt || 0) - (a.receivedAt || 0); });
+    if (!reportReqs.length) {
+      alert('Ninguna requisición coincide con los filtros seleccionados.');
+      return;
+    }
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      alert('No se pudo cargar el generador de PDF. Revisa tu conexión e intenta de nuevo.');
+      return;
+    }
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: 'pt', format: 'letter' });
+    if (typeof doc.autoTable !== 'function') {
+      alert('No se pudo cargar la tabla del reporte. Revisa tu conexión e intenta de nuevo.');
+      return;
+    }
+    var pageWidth = doc.internal.pageSize.getWidth();
+    var pageHeight = doc.internal.pageSize.getHeight();
+    var navy = [249, 178, 51];
+    var ink = [29, 29, 27];
+    var inkSoft = [107, 98, 96];
+
+    doc.setProperties({ title: 'Bitácora de Requisiciones · Grupo Firme' });
+
+    doc.setFillColor(navy[0], navy[1], navy[2]);
+    doc.rect(0, 0, pageWidth, 70, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('Bitácora de Requisiciones · Grupo Firme', 40, 32);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('Reporte generado el ' + new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' }), 40, 50);
+    var brandLogo = document.querySelector('.gate-card .brand-logo');
+    if (brandLogo && brandLogo.complete && brandLogo.naturalWidth) {
+      var logoH = 28, logoW = logoH * (brandLogo.naturalWidth / brandLogo.naturalHeight);
+      try { doc.addImage(brandLogo, 'PNG', pageWidth - 40 - logoW, (70 - logoH) / 2, logoW, logoH); } catch (e) {}
+    }
+
+    var filterParts = [];
+    if (bitFilterEstado && bitFilterEstado.value) filterParts.push('Estado = ' + (ESTADO_LABEL[bitFilterEstado.value] || bitFilterEstado.value));
+    if (bitSearchInput && bitSearchInput.value.trim()) filterParts.push('Búsqueda = "' + bitSearchInput.value.trim() + '"');
+    var filterLine = filterParts.length ? 'Filtros aplicados: ' + filterParts.join(' · ') : 'Sin filtros aplicados (todas las requisiciones)';
+
+    var y = 96;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(ink[0], ink[1], ink[2]);
+    doc.text('Resumen', 40, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(inkSoft[0], inkSoft[1], inkSoft[2]);
+    y += 16;
+    doc.text(filterLine, 40, y);
+    y += 14;
+    doc.text('Total de requisiciones: ' + reportReqs.length, 40, y);
+    y += 14;
+
+    var rows = reportReqs.map(function (r) {
+      return [
+        r.id || '',
+        r.solicitante || '',
+        r.empresa || '',
+        fmtTime(r.receivedAt),
+        r.fechaCierre ? fmtTime(r.fechaCierre) : 'Pendiente',
+        ESTADO_LABEL[r.estado] || r.estado || '',
+        diasAbiertoReq(r)
+      ];
+    });
+
+    doc.autoTable({
+      startY: y + 16,
+      head: [['Folio', 'Solicitante', 'Empresa', 'Creado', 'Cierre', 'Estado', 'Días']],
+      body: rows,
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 5, textColor: ink, overflow: 'linebreak', valign: 'top' },
+      headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [247, 238, 222] },
+      didParseCell: function (data) {
+        if (data.section === 'body' && data.column.index === 5) {
+          var rt = reportReqs[data.row.index];
+          var key = rt && rt.estado;
+          var estadoColors = {
+            pendiente: { text: [183, 121, 31], bg: [251, 240, 221] },
+            autorizada: { text: [28, 148, 99], bg: [228, 245, 236] },
+            rechazada: { text: [197, 19, 21], bg: [251, 228, 225] }
+          };
+          var c = estadoColors[key];
+          if (c) {
+            data.cell.styles.textColor = c.text;
+            data.cell.styles.fillColor = c.bg;
+            data.cell.styles.fontStyle = 'bold';
+            data.cell.styles.halign = 'center';
+          }
+        }
+      },
+      margin: { left: 40, right: 40 },
+      didDrawPage: function (data) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(inkSoft[0], inkSoft[1], inkSoft[2]);
+        doc.text('Bitácora de Requisiciones · Grupo Firme — página ' + data.pageNumber, 40, pageHeight - 20);
+      }
+    });
+
+    doc.save(buildBitacoraFilename());
+  }
+
+  if (bitSearchInput) bitSearchInput.addEventListener('input', renderBitacora);
+  if (bitFilterEstado) bitFilterEstado.addEventListener('change', renderBitacora);
+  if (bitReportBtn) {
+    bitReportBtn.addEventListener('click', function () {
+      try {
+        generarReporteBitacoraPDF();
+      } catch (err) {
+        alert('No se pudo generar el reporte. Intenta de nuevo.');
+      }
+    });
+  }
+
 
   // ---- Filtros por Mes y por Semana (fecha de la solicitud) ----
   var PeriodoFiltro = (function () {
@@ -1199,6 +1439,7 @@
         connStatus.textContent = 'Conectado';
         renderStats(allReqs);
         renderList();
+      renderBitacora();
       })
       .catch(function () {
         connStatus.textContent = 'Sin conexión';
