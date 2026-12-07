@@ -834,6 +834,29 @@
         selEmp.addEventListener("change", fillCc);
         if (selEmp.form) selEmp.form.addEventListener("reset", function () { setTimeout(fillCc, 0); });
         fillCc();
+        // CC agregados desde los paneles de Órdenes de Compra y de Comprobaciones (alta o layout)
+        var OC_API = 'https://script.google.com/macros/s/AKfycbwZBvtbE9fwV-K5e-_vNSZETv1OfOUlzj5irMwm0mjRgyW-XOZLv3ia27uew-uCptkOVA/exec';
+        var COMP_API = 'https://script.google.com/macros/s/AKfycbxExFJ6u-Hiwju3MHSQTFSa8byRRdY3WudzzJ2gsDdbs3q0iQ8xb92-R-WIueEf6s0dZQ/exec';
+        var getEx = function (u) { return fetch(u + '?action=ccExtra').then(function (r) { return r.json(); }).then(function (d) { return (d && d.ok && d.items) || {}; }).catch(function () { return {}; }); };
+        Promise.all([getEx(OC_API), getEx(COMP_API)]).then(function (res) {
+          var n = 0, cl = function (c) { return String(c).split(' - ')[0].trim().toUpperCase(); };
+          res.forEach(function (ex) {
+            Object.keys(ex).forEach(function (emp) {
+              var l = CC_POR_EMPRESA[emp] = CC_POR_EMPRESA[emp] || [];
+              (ex[emp] || []).forEach(function (cc) { if (l.some(function (c) { return cl(c) === cl(cc); })) return; l.push(cc); n++; });
+              l.sort(function (a, b) { return a.localeCompare(b, 'es', { numeric: true }); });
+            });
+          });
+          if (n) fillCc();
+        });
+        // Insumos agregados desde el panel de Órdenes de Compra (pestaña Insumos)
+        fetch(OC_API + '?action=insumosExtra').then(function (r) { return r.json(); }).then(function (d) {
+          var cl = function (v) { return String(v).split(' - ')[0].trim().toUpperCase(); };
+          ((d && d.ok && d.items) || []).forEach(function (x) {
+            if (!x || !x.i || INSUMOS_IDX.some(function (it) { return cl(it.t) === cl(x.i); })) return;
+            INSUMOS_CAT.push([x.i, x.g]); INSUMOS_IDX.push({ t: x.i, g: x.g, n: normTxt(x.i + ' ' + x.g) });
+          });
+        }).catch(function () {});
       })();
 
       function fieldValue(name) {
