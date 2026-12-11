@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Requisición de Compra</title>
 <link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1D1D1B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Requisiciones">
 <style>
   :root { color-scheme: light dark; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
   * { box-sizing: border-box; }
@@ -1107,6 +1112,71 @@
     document.getElementById('confirm-badge').style.background = '';
     document.getElementById('confirm-badge').style.color = '';
   });
+})();
+</script>
+
+<!-- Instalar como app (solo celular / tablet) -->
+<style>
+  .pwa-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 1000; max-width: 560px; margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); font-family: 'IBM Plex Sans', system-ui, sans-serif; }
+  .pwa-bar img { width: 44px; height: 44px; border-radius: 10px; flex: none; border: 1px solid var(--border); }
+  .pwa-bar .pwa-txt { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
+  .pwa-bar .pwa-txt b { display: block; font-size: 15px; }
+  .pwa-bar .pwa-txt span { color: var(--ink-soft); font-size: 13px; }
+  .pwa-bar button { font: inherit; cursor: pointer; border-radius: 10px; }
+  .pwa-bar .pwa-go { background: var(--turquoise); color: #1D1D1B; border: 0; padding: 10px 14px; font-weight: 600; white-space: nowrap; }
+  .pwa-bar .pwa-x { background: transparent; color: var(--ink-soft); border: 0; padding: 6px 8px; font-size: 20px; line-height: 1; }
+  .pwa-bar :focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+  @media (max-width: 380px) { .pwa-bar img { display: none; } }
+</style>
+<div class="pwa-bar" id="pwa-bar" role="region" aria-label="Instalar aplicación" hidden>
+  <img id="pwa-ico" alt="" width="44" height="44">
+  <div class="pwa-txt"><b>Instala la app</b><span id="pwa-msg">Ábrela como app desde tu pantalla de inicio.</span></div>
+  <button type="button" class="pwa-go" id="pwa-go">Instalar</button>
+  <button type="button" class="pwa-x" id="pwa-x" aria-label="Cerrar aviso">&times;</button>
+</div>
+<script>
+(function () {
+  var bar = document.getElementById('pwa-bar');
+  var go = document.getElementById('pwa-go');
+  var msg = document.getElementById('pwa-msg');
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isMobile = isIOS || /Android|Mobile|Tablet|Silk/i.test(ua);
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  var KEY = 'pwa-aviso-cerrado';
+  function cerradoReciente() {
+    try { var t = parseInt(localStorage.getItem(KEY) || '0', 10); return t && (Date.now() - t) < 7 * 864e5; } catch (e) { return false; }
+  }
+  if (!isMobile || standalone) return;
+  // Ícono (apple-touch-icon + aviso) tomado del manifiesto
+  fetch('manifest.webmanifest').then(function (r) { return r.json(); }).then(function (m) {
+    var src = m.icons[m.icons.length - 1].src;
+    document.getElementById('pwa-ico').src = src;
+    var l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = src; document.head.appendChild(l);
+  }).catch(function () {});
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function () {}); }
+  var deferred = null;
+  function mostrar() { if (!cerradoReciente()) { bar.hidden = false; document.body.style.paddingBottom = '96px'; } }
+  function pasosManuales() {
+    msg.textContent = isIOS
+      ? 'Toca el botón Compartir y elige "Agregar a pantalla de inicio".'
+      : 'En el menú del navegador (⋮) elige "Instalar app" o "Agregar a pantalla de inicio".';
+    go.hidden = true;
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; mostrar(); });
+  window.addEventListener('appinstalled', function () { bar.hidden = true; });
+  go.addEventListener('click', function () {
+    if (deferred) {
+      deferred.prompt();
+      deferred.userChoice.then(function () { deferred = null; bar.hidden = true; });
+    } else { pasosManuales(); }
+  });
+  document.getElementById('pwa-x').addEventListener('click', function () {
+    bar.hidden = true; document.body.style.paddingBottom = '';
+    try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+  });
+  // iOS y navegadores sin aviso nativo: mostrar tras un momento
+  setTimeout(function () { if (!deferred) mostrar(); }, 1500);
 })();
 </script>
 
