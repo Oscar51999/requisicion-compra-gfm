@@ -97,6 +97,21 @@
   .tab-btn:hover { color: var(--turquoise-deep); }
   .tab-btn.active { color: var(--turquoise-deep); border-bottom-color: var(--turquoise-deep); }
   .bitacora-wrap { overflow-x: auto; }
+  .entregas-table th:nth-child(n), .entregas-table td:nth-child(n) { width: auto; }
+  .bitacora-table.entregas-table th:nth-child(1), .bitacora-table.entregas-table td:nth-child(1) { width: 12%; }
+  .bitacora-table.entregas-table th:nth-child(2), .bitacora-table.entregas-table td:nth-child(2) { width: 12%; }
+  .bitacora-table.entregas-table th:nth-child(3), .bitacora-table.entregas-table td:nth-child(3) { width: 12%; }
+  .bitacora-table.entregas-table th:nth-child(4), .bitacora-table.entregas-table td:nth-child(4) { width: 13%; }
+  .bitacora-table.entregas-table th:nth-child(5), .bitacora-table.entregas-table td:nth-child(5) { width: 13%; }
+  .bitacora-table.entregas-table th:nth-child(6), .bitacora-table.entregas-table td:nth-child(6) { width: 14%; }
+  .bitacora-table.entregas-table th:nth-child(7), .bitacora-table.entregas-table td:nth-child(7) { width: 15%; }
+  .bitacora-table.entregas-table th:nth-child(8), .bitacora-table.entregas-table td:nth-child(8) { width: 9%; }
+  .bitacora-table td .sub { display: block; margin-top: 2px; font-size: 11px; color: var(--ink-soft); }
+  .bitacora-table td a.pdf-link { color: var(--turquoise-deep); font-weight: 600; text-decoration: none; }
+  .bitacora-table td a.pdf-link:hover { text-decoration: underline; }
+  .entregas-table td.folio { white-space: nowrap; word-break: normal; overflow-wrap: normal; font-size: 11.5px; padding-left: 5px; padding-right: 5px; }
+  @media (max-width: 700px) { .entregas-table { min-width: 760px; } }
+  .ent-count { font-size: 12.5px; color: var(--ink-soft); }
   .bitacora-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; }
   .bitacora-table th, .bitacora-table td { padding: 8px 9px; text-align: left; border-bottom: 1px solid var(--border); white-space: normal; overflow-wrap: break-word; word-break: break-word; }
   .bitacora-table th { background: var(--paper); font-weight: 600; color: var(--ink-soft); font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; }
@@ -260,6 +275,7 @@
   <div class="view-tabs" id="view-tabs">
     <button class="tab-btn active" data-view="list" type="button">Requisiciones</button>
     <button class="tab-btn" data-view="bitacora" type="button">Bitácora</button>
+    <button class="tab-btn" data-view="entregas" type="button">Entregas firmadas</button>
   </div>
 
   <div id="view-tickets">
@@ -324,6 +340,35 @@
       </table>
     </div>
     <div class="empty" id="bit-empty" hidden><strong>Sin requisiciones que coincidan</strong></div>
+  </div>
+
+  <div id="view-entregas" hidden>
+    <div class="toolbar">
+      <input type="search" id="ent-search" placeholder="Buscar por folio, requisición, solicitante o quien recibió…">
+      <select id="ent-filter-mes" aria-label="Filtrar por mes"></select>
+      <span class="spacer"></span>
+      <span class="ent-count" id="ent-count"></span>
+      <button class="secondary" id="ent-refresh" type="button">Actualizar</button>
+    </div>
+    <div class="bitacora-wrap">
+      <table class="bitacora-table entregas-table" id="ent-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Firmada</th>
+            <th>Req.</th>
+            <th>Solicitante</th>
+            <th>Empresa</th>
+            <th>Recibió</th>
+            <th>Productos</th>
+            <th>PDF</th>
+          </tr>
+        </thead>
+        <tbody id="ent-tbody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="ent-empty" hidden><strong>Sin entregas firmadas</strong>Cuando alguien firme de recibido desde "Ver bitácora y firmar", la entrega aparecerá aquí con su PDF.</div>
+    <div class="empty" id="ent-error" hidden><strong>No se pudieron cargar las entregas</strong>Revisa tu conexión y pulsa "Actualizar".</div>
   </div>
 </main>
 
@@ -712,7 +757,10 @@
         var view = btn.dataset.view;
         if (viewTicketsEl) viewTicketsEl.hidden = view !== 'list';
         if (viewBitacoraEl) viewBitacoraEl.hidden = view !== 'bitacora';
+        var viewEntregasEl = document.getElementById('view-entregas');
+        if (viewEntregasEl) viewEntregasEl.hidden = view !== 'entregas';
         if (view === 'bitacora') renderBitacora();
+        if (view === 'entregas') cargarEntregas();
       });
     });
   }
@@ -761,6 +809,136 @@
       bitTbody.appendChild(tr);
     });
   }
+
+  // ---- Entregas firmadas (control) ----
+  var allEntregas = [];
+  var entCargando = false;
+  var entSearchInput = document.getElementById('ent-search');
+  var entMesSelect = document.getElementById('ent-filter-mes');
+  var entTbody = document.getElementById('ent-tbody');
+  var entEmpty = document.getElementById('ent-empty');
+  var entError = document.getElementById('ent-error');
+  var entCount = document.getElementById('ent-count');
+  var entTable = document.getElementById('ent-table');
+
+  function entMesKey(ms) {
+    if (!ms) return '';
+    var d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function entMesLabel(key) {
+    var p = key.split('-');
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, 1);
+    try { return d.toLocaleString('es-MX', { month: 'long', year: 'numeric' }); } catch (e) { return key; }
+  }
+  function entLlenarMeses() {
+    if (!entMesSelect) return;
+    var actual = entMesSelect.value;
+    var keys = {};
+    allEntregas.forEach(function (e) { var k = entMesKey(e.firmadoAt); if (k) keys[k] = true; });
+    var lista = Object.keys(keys).sort().reverse();
+    entMesSelect.innerHTML = '';
+    var o0 = document.createElement('option');
+    o0.value = '';
+    o0.textContent = 'Todos los meses';
+    entMesSelect.appendChild(o0);
+    lista.forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k;
+      o.textContent = entMesLabel(k);
+      entMesSelect.appendChild(o);
+    });
+    entMesSelect.value = keys[actual] ? actual : '';
+  }
+  function entCoincide(e) {
+    var q = (entSearchInput && entSearchInput.value.trim().toLowerCase()) || '';
+    if (q) {
+      var hay = [e.id, e.reqId, e.solicitante, e.empresa, e.recibe].join(' ').toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    if (entMesSelect && entMesSelect.value && entMesKey(e.firmadoAt) !== entMesSelect.value) return false;
+    return true;
+  }
+  function entCelda(tr, texto, clase) {
+    var td = document.createElement('td');
+    if (clase) td.className = clase;
+    td.textContent = texto;
+    tr.appendChild(td);
+    return td;
+  }
+  function renderEntregas() {
+    if (!entTbody) return;
+    var rows = allEntregas.filter(entCoincide).slice().sort(function (a, b) { return (b.firmadoAt || 0) - (a.firmadoAt || 0); });
+    entTbody.innerHTML = '';
+    entEmpty.hidden = rows.length > 0 || entCargando;
+    if (entTable) entTable.hidden = rows.length === 0;
+    if (entCount) entCount.textContent = rows.length === 1 ? '1 entrega' : rows.length + ' entregas';
+    rows.forEach(function (e) {
+      var tr = document.createElement('tr');
+      entCelda(tr, bitS(e.id), 'folio');
+      entCelda(tr, bitS(fmtTime(e.firmadoAt)));
+      entCelda(tr, bitS(e.reqId), 'folio');
+      entCelda(tr, bitS(e.solicitante));
+      entCelda(tr, bitS(e.empresa));
+      var tdR = entCelda(tr, bitS(e.recibe));
+      if (e.observaciones) {
+        var so = document.createElement('span');
+        so.className = 'sub';
+        so.textContent = 'Obs.: ' + e.observaciones;
+        tdR.appendChild(so);
+      }
+      var prods = Array.isArray(e.productos) ? e.productos : [];
+      var ent = prods.filter(function (p) { return p && p.entregado; }).length;
+      var tdP = entCelda(tr, prods.length ? ent + ' de ' + prods.length + ' entregados' : '—');
+      var faltan = prods.filter(function (p) { return p && !p.entregado; });
+      if (faltan.length) {
+        var sf = document.createElement('span');
+        sf.className = 'sub';
+        sf.textContent = 'Sin entregar: ' + faltan.map(function (p) { return p.descripcion || ''; }).join(', ');
+        tdP.appendChild(sf);
+      }
+      var tdL = document.createElement('td');
+      if (typeof e.pdfUrl === 'string' && e.pdfUrl.indexOf('https://drive.google.com/') === 0) {
+        var a = document.createElement('a');
+        a.className = 'pdf-link';
+        a.href = e.pdfUrl;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'Ver PDF';
+        tdL.appendChild(a);
+      } else {
+        tdL.textContent = '—';
+      }
+      tr.appendChild(tdL);
+      entTbody.appendChild(tr);
+    });
+  }
+  function cargarEntregas() {
+    if (!APPS_SCRIPT_URL || entCargando) return Promise.resolve();
+    entCargando = true;
+    entError.hidden = true;
+    if (!allEntregas.length) entEmpty.hidden = true;
+    return fetch(APPS_SCRIPT_URL + '?action=list_entregas')
+      .then(function (res) { if (!res.ok) throw new Error('bad status'); return res.json(); })
+      .then(function (data) {
+        allEntregas = Array.isArray(data) ? data : [];
+        entCargando = false;
+        entLlenarMeses();
+        renderEntregas();
+      })
+      .catch(function () {
+        entCargando = false;
+        entError.hidden = false;
+        entEmpty.hidden = true;
+        renderEntregas();
+        entEmpty.hidden = true;
+      });
+  }
+  if (entSearchInput) entSearchInput.addEventListener('input', renderEntregas);
+  if (entMesSelect) entMesSelect.addEventListener('change', renderEntregas);
+  var entRefreshBtn = document.getElementById('ent-refresh');
+  if (entRefreshBtn) entRefreshBtn.addEventListener('click', function () { cargarEntregas(); });
 
   function buildBitacoraFilename() {
     var d = new Date();
@@ -1106,7 +1284,7 @@
         alert('No se pudo cargar el generador de PDF. Revisa tu conexión e intenta de nuevo.');
         return;
       }
-      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' });
+      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter', compress: true });
       if (typeof doc.autoTable !== 'function') {
         alert('No se pudo cargar la tabla del PDF. Revisa tu conexión e intenta de nuevo.');
         return;
@@ -1294,7 +1472,9 @@
         doc.text(String(r.id || '') + ' · Bitácora de entrega · Generada el ' + new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }), M, H - 24);
         doc.text('Página ' + p + ' de ' + total, W - M, H - 24, { align: 'right' });
       }
-      doc.save('Bitacora_Entrega_' + String(r.id || 'REQ').replace(/[^A-Za-z0-9_-]/g, '') + (opts.firma ? '_firmada' : '') + '.pdf');
+      var nombreArchivo = 'Bitacora_Entrega_' + String(r.id || 'REQ').replace(/[^A-Za-z0-9_-]/g, '') + (opts.firma ? '_firmada' : '') + '.pdf';
+      doc.save(nombreArchivo);
+      return { doc: doc, filename: nombreArchivo, req: r, idxs: idxs };
     }
 
     // ---- Bitácora en pantalla con firma de recibido (para tablet) ----
@@ -1393,12 +1573,39 @@
       document.getElementById('bit-note').textContent = (nMarcados ? 'Solo productos marcados como comprados.' : 'Se listan todos los productos de la requisición.') + ' Desmarca los que no se entreguen.' + (pend > 0 ? ' ' + pend + (pend === 1 ? ' producto aún no está comprado y no se incluye.' : ' productos aún no están comprados y no se incluyen.') : '');
       document.getElementById('bit-obs').value = '';
       document.getElementById('bit-nombre').value = r.solicitante || '';
+      bitPendiente = null;
+      bitEstadoBoton('Guardar PDF firmado', false);
       bitBackdrop.hidden = false;
       bitBackdrop.scrollTop = 0;
       bitLimpiar();
     }
     function cerrarBitacoraFirma() { bitBackdrop.hidden = true; }
+    var bitPendiente = null;
+    function bitEstadoBoton(texto, deshabilitar) {
+      var b = document.getElementById('bit-guardar');
+      b.textContent = texto;
+      b.disabled = !!deshabilitar;
+    }
+    function subirEntregaFirmada(payload) {
+      bitEstadoBoton('Registrando entrega…', true);
+      return fetch(APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
+        .then(function (res) { if (!res.ok) throw new Error('bad status'); return res.json(); })
+        .then(function (out) {
+          if (!out || !out.ok) throw new Error((out && out.error) || 'error');
+          bitPendiente = null;
+          bitEstadoBoton('Guardar PDF firmado', false);
+          cerrarBitacoraFirma();
+          alert('Entrega registrada: ' + out.id + '. Ya aparece en la pestaña "Entregas firmadas".');
+          allEntregas = [];
+          cargarEntregas();
+        })
+        .catch(function () {
+          bitEstadoBoton('Reintentar registro', false);
+          alert('El PDF se descargó, pero NO se pudo registrar en el control de Entregas firmadas. Revisa la conexión y pulsa "Reintentar registro" (no se vuelve a firmar).');
+        });
+    }
     function guardarBitacoraFirmada() {
+      if (bitPendiente) { subirEntregaFirmada(bitPendiente); return; }
       var nombre = document.getElementById('bit-nombre').value.replace(/^\s+|\s+$/g, '');
       if (!nombre) { alert('Escribe el nombre completo de quien recibe.'); document.getElementById('bit-nombre').focus(); return; }
       if (!bitHasInk) { alert('Falta la firma de recibido.'); return; }
@@ -1406,15 +1613,37 @@
       Array.prototype.forEach.call(document.querySelectorAll('#bit-items input[type="checkbox"]'), function (cb) {
         if (cb.checked) entregados[cb.getAttribute('data-idx')] = true;
       });
-      generarBitacoraEntrega({
+      var obs = document.getElementById('bit-obs').value.replace(/\s+/g, ' ').replace(/^ | $/g, '');
+      var res = generarBitacoraEntrega({
         firma: bitCanvas.toDataURL('image/png'),
         firmaW: bitCanvas.width,
         firmaH: bitCanvas.height,
         nombre: nombre,
-        observaciones: document.getElementById('bit-obs').value.replace(/\s+/g, ' ').replace(/^ | $/g, ''),
+        observaciones: obs,
         entregados: entregados,
         fechaFirma: new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
       });
+      if (!res || !res.doc) return;
+      var r = res.req;
+      var datauri = res.doc.output('datauristring');
+      var payload = {
+        action: 'entrega_firmada',
+        reqId: r.id,
+        solicitante: r.solicitante || '',
+        empresa: r.empresa || '',
+        cc: r.cc || '',
+        oficina: r.oficina || '',
+        recibe: nombre,
+        observaciones: obs,
+        productos: res.idxs.map(function (i) {
+          var it = (r.items || [])[i] || {};
+          return { cantidad: String(it.cantidad || ''), unidad: String(it.unidad || ''), descripcion: String(it.descripcion || ''), entregado: !!entregados[String(i)] };
+        }),
+        filename: res.filename,
+        pdf: datauri.substring(datauri.indexOf('base64,') + 7)
+      };
+      bitPendiente = payload;
+      subirEntregaFirmada(payload);
     }
     document.getElementById('bit-borrar').addEventListener('click', bitLimpiar);
     document.getElementById('bit-guardar').addEventListener('click', guardarBitacoraFirmada);
