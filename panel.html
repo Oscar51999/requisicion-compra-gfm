@@ -172,6 +172,24 @@
   @media (max-width: 480px) { .modal .row2 { grid-template-columns: 1fr; } }
   .modal .hint { font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .modal-actions { flex-wrap: wrap; }
+  .bit-modal { max-width: 760px; }
+  .bit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .bit-head h2 { margin: 0; }
+  .bit-head .bit-fecha { font-size: 12.5px; color: var(--ink-soft); }
+  .bit-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; font-size: 13.5px; margin-bottom: 16px; }
+  @media (max-width: 480px) { .bit-info { grid-template-columns: 1fr; } }
+  .bit-info b { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-soft); }
+  .bit-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .bit-table th, .bit-table td { border-bottom: 1px solid var(--border); padding: 9px 6px; text-align: left; vertical-align: middle; }
+  .bit-table th { font-size: 11.5px; color: var(--ink-soft); font-weight: 600; }
+  .bit-table .c { text-align: center; width: 70px; }
+  .bit-table input[type="checkbox"] { width: 28px; height: 28px; padding: 0; accent-color: var(--success); cursor: pointer; }
+  .bit-note { font-size: 12px; color: var(--ink-soft); margin: 8px 0 14px; }
+  .bit-sign { border: 2px dashed var(--border); border-radius: 10px; background: #FFFFFF; position: relative; touch-action: none; }
+  .bit-sign canvas { display: block; width: 100%; aspect-ratio: 10 / 3; touch-action: none; cursor: crosshair; }
+  .bit-sign .bit-sign-hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; color: #9A9088; font-size: 12px; pointer-events: none; }
+  .bit-legal { font-size: 12.5px; color: var(--ink-soft); margin: 4px 0 10px; }
   .detail-value { font-size: 13.5px; color: var(--ink); }
   .detail-value a { color: var(--turquoise-deep); }
   .detail-block { white-space: pre-wrap; line-height: 1.55; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-height: 20px; }
@@ -400,8 +418,42 @@
       <div class="req-items" id="detail-items"></div>
     </div>
     <div class="modal-actions">
+      <button type="button" class="primary" id="detail-firmar" title="Abre la bitácora en pantalla para que firmen de recibido (ideal en tablet)">Ver bitácora y firmar</button>
       <button type="button" class="primary" id="detail-bitacora" title="Genera un PDF con los productos para que firmen de recibido">Bitácora de entrega (PDF)</button>
       <button type="button" class="secondary" id="detail-close">Cerrar</button>
+    </div>
+  </div>
+</div>
+<div class="modal-backdrop" id="bit-backdrop" hidden>
+  <div class="modal bit-modal" role="dialog" aria-modal="true" aria-labelledby="bit-title">
+    <div class="bit-head">
+      <h2 id="bit-title">Bitácora de entrega</h2>
+      <div class="bit-fecha" id="bit-fecha"></div>
+    </div>
+    <div class="bit-info" id="bit-info"></div>
+    <table class="bit-table">
+      <thead><tr><th>#</th><th>Cant.</th><th>Unidad</th><th>Descripción</th><th class="c">Entregado</th></tr></thead>
+      <tbody id="bit-items"></tbody>
+    </table>
+    <div class="bit-note" id="bit-note"></div>
+    <div class="field">
+      <label for="bit-obs">Observaciones</label>
+      <textarea id="bit-obs" placeholder="Opcional"></textarea>
+    </div>
+    <div class="field">
+      <label for="bit-nombre">Nombre completo de quien recibe</label>
+      <input type="text" id="bit-nombre" autocomplete="off">
+    </div>
+    <p class="bit-legal">Recibí de conformidad los artículos descritos en esta bitácora, en la cantidad y condición indicadas.</p>
+    <label>Firma de recibido</label>
+    <div class="bit-sign">
+      <canvas id="bit-canvas" width="1200" height="360" aria-label="Espacio para firmar con el dedo o stylus"></canvas>
+      <div class="bit-sign-hint" id="bit-sign-hint">Firma aquí con el dedo o el stylus</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="secondary" id="bit-borrar">Borrar firma</button>
+      <button type="button" class="primary" id="bit-guardar">Guardar PDF firmado</button>
+      <button type="button" class="secondary" id="bit-cerrar">Cerrar</button>
     </div>
   </div>
 </div>
@@ -482,6 +534,7 @@
   var detailClose = document.getElementById('detail-close');
     var detailBitacora = document.getElementById('detail-bitacora');
     var detailReqId = null;
+    var detailFirmar = document.getElementById('detail-firmar');
 
   // Pega aquí la URL de tu Web App de Google Apps Script (la misma que en el formulario de captura).
   var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzP6eJ7PI653CMcyfAkbgsCxY9qLWWD6kPQrLixoMwPEW8QZKr2ozyAm0ZAsmQ_tNPO/exec';
@@ -1045,7 +1098,8 @@
     }
 
     // ---- Bitácora de entrega (PDF para firma de recibido) ----
-    function generarBitacoraEntrega() {
+    function generarBitacoraEntrega(opts) {
+      opts = opts || {};
       var r = allReqs.filter(function (x) { return x.id === detailReqId; })[0];
       if (!r) return;
       if (!window.jspdf || !window.jspdf.jsPDF) {
@@ -1064,8 +1118,10 @@
         if (cb.checked) { marcados[cb.getAttribute('data-idx')] = true; nMarcados++; }
       });
       var filas = [];
+      var idxs = [];
       items.forEach(function (it, i) {
         if (nMarcados && !marcados[String(i)]) return;
+        idxs.push(i);
         filas.push([String(filas.length + 1), String(it.cantidad || ''), String(it.unidad || ''), String(it.descripcion || ''), '', '']);
       });
       if (!filas.length) {
@@ -1152,7 +1208,13 @@
             var s = 13;
             doc.setDrawColor(ink[0], ink[1], ink[2]);
             doc.setLineWidth(0.8);
-            doc.rect(d.cell.x + (d.cell.width - s) / 2, d.cell.y + (d.cell.height - s) / 2, s, s);
+            var sx = d.cell.x + (d.cell.width - s) / 2, sy = d.cell.y + (d.cell.height - s) / 2;
+            doc.rect(sx, sy, s, s);
+            if (opts.entregados && opts.entregados[String(idxs[d.row.index])]) {
+              doc.setLineWidth(1.8);
+              doc.line(sx + 2.5, sy + 7, sx + 5.5, sy + 10.5);
+              doc.line(sx + 5.5, sy + 10.5, sx + 11, sy + 2.5);
+            }
             doc.setLineWidth(0.5);
           }
         },
@@ -1177,6 +1239,12 @@
       doc.setDrawColor(line[0], line[1], line[2]);
       doc.setLineWidth(0.5);
       for (var k = 1; k <= 2; k++) doc.line(M, y + 4 + k * 18, W - M, y + 4 + k * 18);
+      if (opts.observaciones) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        var obsLines = doc.splitTextToSize(String(opts.observaciones), W - 2 * M - 4).slice(0, 2);
+        obsLines.forEach(function (t, k2) { doc.text(t, M + 2, y + 4 + (k2 + 1) * 18 - 4); });
+      }
       y += 66;
 
       doc.setFont('helvetica', 'normal');
@@ -1205,6 +1273,16 @@
         doc.text('Nombre completo', b.x, y + 103);
         doc.line(b.x, y + 132, b.x + colW, y + 132);
         doc.text('Fecha y hora', b.x, y + 143);
+        if (opts.firma && b.titulo === 'RECIBE DE CONFORMIDAD') {
+          var fh = 46, fw = fh * (opts.firmaW || 10) / (opts.firmaH || 3);
+          if (fw > colW) { fw = colW; fh = fw * (opts.firmaH || 3) / (opts.firmaW || 10); }
+          try { doc.addImage(opts.firma, 'PNG', b.x + (colW - fw) / 2, y + 51 - fh, fw, fh); } catch (err2) {}
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(10);
+          doc.setTextColor(ink[0], ink[1], ink[2]);
+          doc.text(String(opts.nombre || ''), b.x, y + 88, { maxWidth: colW });
+          doc.text(String(opts.fechaFirma || ''), b.x, y + 128);
+        }
       });
 
       var total = doc.getNumberOfPages();
@@ -1216,8 +1294,132 @@
         doc.text(String(r.id || '') + ' · Bitácora de entrega · Generada el ' + new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }), M, H - 24);
         doc.text('Página ' + p + ' de ' + total, W - M, H - 24, { align: 'right' });
       }
-      doc.save('Bitacora_Entrega_' + String(r.id || 'REQ').replace(/[^A-Za-z0-9_-]/g, '') + '.pdf');
+      doc.save('Bitacora_Entrega_' + String(r.id || 'REQ').replace(/[^A-Za-z0-9_-]/g, '') + (opts.firma ? '_firmada' : '') + '.pdf');
     }
+
+    // ---- Bitácora en pantalla con firma de recibido (para tablet) ----
+    var bitBackdrop = document.getElementById('bit-backdrop');
+    var bitCanvas = document.getElementById('bit-canvas');
+    var bitCtx = bitCanvas.getContext('2d');
+    var bitHasInk = false;
+    var bitDrawing = false;
+    var bitIdxs = [];
+
+    function bitLimpiar() {
+      bitCtx.fillStyle = '#FFFFFF';
+      bitCtx.fillRect(0, 0, bitCanvas.width, bitCanvas.height);
+      bitCtx.strokeStyle = '#1D1D1B';
+      bitCtx.lineWidth = 5;
+      bitCtx.lineCap = 'round';
+      bitCtx.lineJoin = 'round';
+      bitHasInk = false;
+      document.getElementById('bit-sign-hint').hidden = false;
+    }
+    function bitPunto(ev) {
+      var rect = bitCanvas.getBoundingClientRect();
+      return { x: (ev.clientX - rect.left) * bitCanvas.width / rect.width, y: (ev.clientY - rect.top) * bitCanvas.height / rect.height };
+    }
+    bitCanvas.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      bitDrawing = true;
+      try { bitCanvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      var p = bitPunto(ev);
+      bitCtx.beginPath();
+      bitCtx.moveTo(p.x, p.y);
+      bitCtx.lineTo(p.x + 0.01, p.y + 0.01);
+      bitCtx.stroke();
+      bitHasInk = true;
+      document.getElementById('bit-sign-hint').hidden = true;
+    });
+    bitCanvas.addEventListener('pointermove', function (ev) {
+      if (!bitDrawing) return;
+      ev.preventDefault();
+      var p = bitPunto(ev);
+      bitCtx.lineTo(p.x, p.y);
+      bitCtx.stroke();
+    });
+    function bitFin() { bitDrawing = false; }
+    bitCanvas.addEventListener('pointerup', bitFin);
+    bitCanvas.addEventListener('pointercancel', bitFin);
+    bitCanvas.addEventListener('pointerleave', bitFin);
+
+    function abrirBitacoraFirma() {
+      var r = allReqs.filter(function (x) { return x.id === detailReqId; })[0];
+      if (!r) return;
+      var items = r.items || [];
+      var marcados = {};
+      var nMarcados = 0;
+      Array.prototype.forEach.call(detailItems.querySelectorAll('input.comprado'), function (cb) {
+        if (cb.checked) { marcados[cb.getAttribute('data-idx')] = true; nMarcados++; }
+      });
+      bitIdxs = [];
+      items.forEach(function (it, i) { if (!nMarcados || marcados[String(i)]) bitIdxs.push(i); });
+      if (!bitIdxs.length) { alert('Esta requisición no tiene productos para entregar.'); return; }
+
+      document.getElementById('bit-title').textContent = 'Bitácora de entrega · ' + String(r.id || '');
+      document.getElementById('bit-fecha').textContent = 'Fecha de requisición: ' + (r.fecha || fmtTime(r.receivedAt) || '—');
+      var info = document.getElementById('bit-info');
+      info.textContent = '';
+      [['Solicitante', r.solicitante], ['Empresa', r.empresa], ['Centro de costo', r.cc], ['Obra', r.obra], ['Entregar en', r.oficina], ['Autoriza', r.autoriza]].forEach(function (par) {
+        var d = document.createElement('div');
+        var b = document.createElement('b');
+        b.textContent = par[0];
+        d.appendChild(b);
+        d.appendChild(document.createTextNode(fmtVal(par[1])));
+        info.appendChild(d);
+      });
+      var tb = document.getElementById('bit-items');
+      tb.textContent = '';
+      bitIdxs.forEach(function (i, n) {
+        var it = items[i];
+        var tr = document.createElement('tr');
+        [String(n + 1), String(it.cantidad || ''), String(it.unidad || ''), String(it.descripcion || '')].forEach(function (t) {
+          var td = document.createElement('td');
+          td.textContent = t;
+          tr.appendChild(td);
+        });
+        var tdc = document.createElement('td');
+        tdc.className = 'c';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = true;
+        cb.setAttribute('data-idx', String(i));
+        cb.setAttribute('aria-label', 'Marcar como entregado');
+        tdc.appendChild(cb);
+        tr.appendChild(tdc);
+        tb.appendChild(tr);
+      });
+      var pend = nMarcados ? items.length - nMarcados : 0;
+      document.getElementById('bit-note').textContent = (nMarcados ? 'Solo productos marcados como comprados.' : 'Se listan todos los productos de la requisición.') + ' Desmarca los que no se entreguen.' + (pend > 0 ? ' ' + pend + (pend === 1 ? ' producto aún no está comprado y no se incluye.' : ' productos aún no están comprados y no se incluyen.') : '');
+      document.getElementById('bit-obs').value = '';
+      document.getElementById('bit-nombre').value = r.solicitante || '';
+      bitBackdrop.hidden = false;
+      bitBackdrop.scrollTop = 0;
+      bitLimpiar();
+    }
+    function cerrarBitacoraFirma() { bitBackdrop.hidden = true; }
+    function guardarBitacoraFirmada() {
+      var nombre = document.getElementById('bit-nombre').value.replace(/^\s+|\s+$/g, '');
+      if (!nombre) { alert('Escribe el nombre completo de quien recibe.'); document.getElementById('bit-nombre').focus(); return; }
+      if (!bitHasInk) { alert('Falta la firma de recibido.'); return; }
+      var entregados = {};
+      Array.prototype.forEach.call(document.querySelectorAll('#bit-items input[type="checkbox"]'), function (cb) {
+        if (cb.checked) entregados[cb.getAttribute('data-idx')] = true;
+      });
+      generarBitacoraEntrega({
+        firma: bitCanvas.toDataURL('image/png'),
+        firmaW: bitCanvas.width,
+        firmaH: bitCanvas.height,
+        nombre: nombre,
+        observaciones: document.getElementById('bit-obs').value.replace(/\s+/g, ' ').replace(/^ | $/g, ''),
+        entregados: entregados,
+        fechaFirma: new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+      });
+    }
+    document.getElementById('bit-borrar').addEventListener('click', bitLimpiar);
+    document.getElementById('bit-guardar').addEventListener('click', guardarBitacoraFirmada);
+    document.getElementById('bit-cerrar').addEventListener('click', cerrarBitacoraFirma);
+    bitBackdrop.addEventListener('click', function (ev) { if (ev.target === bitBackdrop) cerrarBitacoraFirma(); });
 
     function openDetail(r) {
     detailTitle.textContent = r.id;
@@ -1276,6 +1478,7 @@
 
   detailClose.addEventListener('click', closeDetail);
     detailBitacora.addEventListener('click', function () { generarBitacoraEntrega(); });
+    detailFirmar.addEventListener('click', abrirBitacoraFirma);
   detailBackdrop.addEventListener('click', function (ev) {
     if (ev.target === detailBackdrop) closeDetail();
   });
@@ -1513,7 +1716,7 @@
 
 <!-- Instalar el panel como app (solo celular / tablet) -->
 <style>
-  .pwa-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 1000; max-width: 560px; margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); font-family: 'IBM Plex Sans', system-ui, sans-serif; }
+  .pwa-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 5; max-width: 560px; margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); font-family: 'IBM Plex Sans', system-ui, sans-serif; }
   .pwa-bar img { width: 44px; height: 44px; border-radius: 10px; flex: none; border: 1px solid var(--border); }
   .pwa-bar .pwa-txt { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
   .pwa-bar .pwa-txt b { display: block; font-size: 15px; }
