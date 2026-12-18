@@ -62,14 +62,16 @@
 
   main { max-width: 1080px; margin: 18px auto 0; }
 
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 18px; }
   @media (max-width: 720px) { .stats { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 460px) { .stats { grid-template-columns: repeat(2, 1fr); } }
   .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow); }
   .stat .n { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 24px; }
   .stat .l { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
   .stat[data-tone="pendiente"] .n { color: var(--warn); }
-  .stat[data-tone="autorizada"] .n { color: var(--turquoise-deep); }
+  .stat[data-tone="aceptada"] .n { color: var(--turquoise-deep); }
+  .stat[data-tone="entregada"] .n { color: var(--success); }
+  .stat[data-tone="espera"] .n { color: var(--ink-soft); }
   .stat[data-tone="rechazada"] .n { color: var(--critical); }
 
   .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
@@ -166,7 +168,10 @@
     padding: 6px 10px 6px 12px; cursor: pointer; background: var(--paper); color: var(--ink);
   }
   select.estado[data-v="pendiente"] { color: var(--warn); background: var(--warn-bg); }
-  select.estado[data-v="autorizada"] { color: var(--turquoise-deep); background: color-mix(in srgb, var(--turquoise) 16%, var(--surface)); }
+  select.estado[data-v="aceptada"] { color: var(--turquoise-deep); background: color-mix(in srgb, var(--turquoise) 16%, var(--surface)); }
+  select.estado[data-v="entregada"] { color: var(--success); background: var(--success-bg); }
+  select.estado[data-v="espera"] { color: var(--ink-soft); background: var(--paper); }
+  select.estado { max-width: 100%; }
   select.estado[data-v="rechazada"] { color: var(--critical); background: var(--critical-bg); }
   .req-time { font-size: 11.5px; color: var(--ink-soft); }
 
@@ -281,7 +286,9 @@
   <div id="view-tickets">
   <div class="stats" id="stats">
     <div class="stat" data-tone="pendiente"><div class="n" id="stat-pendiente">–</div><div class="l">Pendientes</div></div>
-    <div class="stat" data-tone="autorizada"><div class="n" id="stat-autorizada">–</div><div class="l">Autorizadas</div></div>
+    <div class="stat" data-tone="aceptada"><div class="n" id="stat-aceptada">–</div><div class="l">Aceptadas</div></div>
+    <div class="stat" data-tone="entregada"><div class="n" id="stat-entregada">–</div><div class="l">Entregadas</div></div>
+    <div class="stat" data-tone="espera"><div class="n" id="stat-espera">–</div><div class="l">En espera</div></div>
     <div class="stat" data-tone="rechazada"><div class="n" id="stat-rechazada">–</div><div class="l">Rechazadas</div></div>
     <div class="stat"><div class="n" id="stat-total">–</div><div class="l">Total</div></div>
   </div>
@@ -290,9 +297,6 @@
     <input type="search" id="search" placeholder="Buscar por solicitante, empresa, CC o material…">
     <select id="filter-estado">
       <option value="">Todos los estados</option>
-      <option value="pendiente">Pendiente</option>
-      <option value="autorizada">Autorizada</option>
-      <option value="rechazada">Rechazada</option>
     </select>
     <select id="filter-tipo">
       <option value="">Ordinaria y extraordinaria</option>
@@ -316,9 +320,6 @@
       <input type="search" id="bit-search" placeholder="Buscar por folio, solicitante o empresa…">
       <select id="bit-filter-estado">
         <option value="">Todos los estados</option>
-        <option value="pendiente">Pendiente</option>
-        <option value="autorizada">Autorizada</option>
-        <option value="rechazada">Rechazada</option>
       </select>
       <span class="spacer"></span>
       <button class="secondary" id="bit-report-btn" type="button">Generar reporte (PDF)</button>
@@ -414,11 +415,7 @@
         </div>
         <div class="field">
           <label>Estado</label>
-          <select name="estado">
-            <option value="pendiente">Pendiente</option>
-            <option value="autorizada">Autorizada</option>
-            <option value="rechazada">Rechazada</option>
-          </select>
+          <select name="estado"></select>
         </div>
       </div>
       <div class="field">
@@ -588,7 +585,57 @@
   var allReqs = [];
   var writeTimers = {};
 
-  var ESTADO_LABEL = { pendiente: 'Pendiente', autorizada: 'Autorizada', rechazada: 'Rechazada', comprada: 'Comprada' };
+  // ---- Estatus de la requisición (17-18 dic 2026): estatus detallado + categoría ----
+  var ESTADOS = [
+    ['Pendiente - En revisión', 'pendiente'],
+    ['Aceptada - En cotización', 'aceptada'],
+    ['Aceptada - En proceso de compra / OC', 'aceptada'],
+    ['Entregada - Completa', 'entregada'],
+    ['Entregada - Parcial', 'entregada'],
+    ['En espera - Falta de información', 'espera'],
+    ['Rechazada - Falta de presupuesto', 'rechazada'],
+    ['Rechazada - Insumos incorrectos', 'rechazada'],
+    ['Rechazada - Fuera de fecha / política', 'rechazada']
+  ];
+  var CATS = [['pendiente', 'Pendiente'], ['aceptada', 'Aceptada'], ['entregada', 'Entregada'], ['espera', 'En espera'], ['rechazada', 'Rechazada']];
+  // Equivalencia de los estatus anteriores (se muestran así; la hoja no se modifica)
+  var ESTADO_LEGACY = { pendiente: 'Pendiente - En revisión', autorizada: 'Aceptada - En cotización', comprada: 'Entregada - Completa', rechazada: 'Rechazada - Insumos incorrectos' };
+  var ESTADO_LABEL = {};
+  ESTADOS.forEach(function (x) { ESTADO_LABEL[x[0]] = x[0]; });
+  Object.keys(ESTADO_LEGACY).forEach(function (k) { ESTADO_LABEL[k] = ESTADO_LEGACY[k]; });
+  function estadoNorm(e) {
+    e = String(e || '').trim();
+    if (!e) return ESTADO_LEGACY.pendiente;
+    return ESTADO_LEGACY[e.toLowerCase()] || e;
+  }
+  function estadoCat(e) {
+    var n = estadoNorm(e);
+    for (var i = 0; i < ESTADOS.length; i++) { if (ESTADOS[i][0] === n) return ESTADOS[i][1]; }
+    return '';
+  }
+  // Cuenta como cerrada: Entregada - Completa y cualquier Rechazada
+  function estadoCerrado(e) { var n = estadoNorm(e); return n === 'Entregada - Completa' || n.indexOf('Rechazada') === 0; }
+  function cierreReq(r) { return (r && r.fechaCierre && estadoCerrado(r.estado)) ? r.fechaCierre : null; }
+  function matchEstado(r, v) {
+    if (!v) return true;
+    if (v.indexOf('cat:') === 0) return estadoCat(r.estado) === v.slice(4);
+    return estadoNorm(r.estado) === v;
+  }
+  function llenarEstadoFiltro(sel) {
+    if (!sel) return;
+    var g1 = document.createElement('optgroup'); g1.label = 'Por categoría';
+    CATS.forEach(function (c) { var o = document.createElement('option'); o.value = 'cat:' + c[0]; o.textContent = c[1] + ' (todas)'; g1.appendChild(o); });
+    var g2 = document.createElement('optgroup'); g2.label = 'Estatus exacto';
+    ESTADOS.forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[0]; g2.appendChild(o); });
+    sel.appendChild(g1); sel.appendChild(g2);
+  }
+  llenarEstadoFiltro(document.getElementById('filter-estado'));
+  llenarEstadoFiltro(document.getElementById('bit-filter-estado'));
+  (function () {
+    var alta = document.querySelector('select[name="estado"]');
+    if (!alta) return;
+    ESTADOS.forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[0]; alta.appendChild(o); });
+  })();
 
   function makeFolio() {
     var d = new Date();
@@ -610,10 +657,12 @@
   }
 
   function renderStats(reqs) {
-    var counts = { pendiente: 0, autorizada: 0, rechazada: 0, comprada: 0 };
-    reqs.forEach(function (r) { if (counts.hasOwnProperty(r.estado)) counts[r.estado]++; });
+    var counts = { pendiente: 0, aceptada: 0, entregada: 0, espera: 0, rechazada: 0 };
+    reqs.forEach(function (r) { var c = estadoCat(r.estado); if (counts.hasOwnProperty(c)) counts[c]++; });
     document.getElementById('stat-pendiente').textContent = counts.pendiente;
-    document.getElementById('stat-autorizada').textContent = counts.autorizada;
+    document.getElementById('stat-aceptada').textContent = counts.aceptada;
+    document.getElementById('stat-entregada').textContent = counts.entregada;
+    document.getElementById('stat-espera').textContent = counts.espera;
     document.getElementById('stat-rechazada').textContent = counts.rechazada;
     document.getElementById('stat-total').textContent = reqs.length;
   }
@@ -672,8 +721,8 @@
     doc.setFontSize(10);
     doc.text('Reporte generado el ' + new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' }), 40, 50);
 
-    var counts2 = { pendiente: 0, autorizada: 0, rechazada: 0, comprada: 0 };
-    reportReqs.forEach(function (r) { if (counts2.hasOwnProperty(r.estado)) counts2[r.estado]++; });
+    var counts2 = { pendiente: 0, aceptada: 0, entregada: 0, espera: 0, rechazada: 0 };
+    reportReqs.forEach(function (r) { var c = estadoCat(r.estado); if (counts2.hasOwnProperty(c)) counts2[c]++; });
 
     var y = 96;
     doc.setFont('helvetica', 'bold');
@@ -686,7 +735,7 @@
     y += 16;
     doc.text('Total de requisiciones: ' + reportReqs.length + (activeFilters.length ? ' de ' + allReqs.length + ' (filtradas)' : ''), 40, y);
     y += 14;
-    doc.text('Pendientes: ' + counts2.pendiente + '   Autorizadas: ' + counts2.autorizada + '   Rechazadas: ' + counts2.rechazada, 40, y);
+    doc.text('Pendientes: ' + counts2.pendiente + '   Aceptadas: ' + counts2.aceptada + '   Entregadas: ' + counts2.entregada + '   En espera: ' + counts2.espera + '   Rechazadas: ' + counts2.rechazada, 40, y);
     y += 14;
     var filtersLine = 'Filtros aplicados: ' + (activeFilters.length ? activeFilters.join('  ·  ') : 'ninguno (todas las requisiciones)');
     var filtersLines = doc.splitTextToSize(filtersLine, pageWidth - 80);
@@ -779,14 +828,14 @@
       var hay = ((r.id || '') + ' ' + (r.solicitante || '') + ' ' + (r.empresa || '')).toLowerCase();
       if (hay.indexOf(q) === -1) return false;
     }
-    if (bitFilterEstado && bitFilterEstado.value && r.estado !== bitFilterEstado.value) return false;
+    if (bitFilterEstado && !matchEstado(r, bitFilterEstado.value)) return false;
     return true;
   }
 
   function diasAbiertoReq(r) {
     var inicio = r.receivedAt || null;
     if (!inicio) return '';
-    var fin = r.fechaCierre || Date.now();
+    var fin = cierreReq(r) || Date.now();
     var dias = Math.max(0, Math.round((fin - inicio) / 86400000));
     return String(dias);
   }
@@ -803,7 +852,7 @@
         '<td>' + bitS(r.solicitante) + '</td>' +
         '<td>' + bitS(r.empresa) + '</td>' +
         '<td>' + bitS(fmtTime(r.receivedAt)) + '</td>' +
-        '<td class="' + (r.fechaCierre ? '' : 'muted') + '">' + (r.fechaCierre ? bitS(fmtTime(r.fechaCierre)) : 'Pendiente') + '</td>' +
+        '<td class="' + (cierreReq(r) ? '' : 'muted') + '">' + (cierreReq(r) ? bitS(fmtTime(cierreReq(r))) : 'Pendiente') + '</td>' +
         '<td>' + bitS(ESTADO_LABEL[r.estado] || r.estado) + '</td>' +
         '<td>' + diasAbiertoReq(r) + '</td>';
       bitTbody.appendChild(tr);
@@ -1015,7 +1064,7 @@
         r.solicitante || '',
         r.empresa || '',
         fmtTime(r.receivedAt),
-        r.fechaCierre ? fmtTime(r.fechaCierre) : 'Pendiente',
+        cierreReq(r) ? fmtTime(cierreReq(r)) : 'Pendiente',
         ESTADO_LABEL[r.estado] || r.estado || '',
         diasAbiertoReq(r)
       ];
@@ -1031,10 +1080,12 @@
       didParseCell: function (data) {
         if (data.section === 'body' && data.column.index === 5) {
           var rt = reportReqs[data.row.index];
-          var key = rt && rt.estado;
+          var key = rt && estadoCat(rt.estado);
           var estadoColors = {
             pendiente: { text: [183, 121, 31], bg: [251, 240, 221] },
-            autorizada: { text: [28, 148, 99], bg: [228, 245, 236] },
+            aceptada: { text: [0, 128, 130], bg: [221, 243, 243] },
+            entregada: { text: [28, 148, 99], bg: [228, 245, 236] },
+            espera: { text: [90, 98, 110], bg: [236, 238, 241] },
             rechazada: { text: [197, 19, 21], bg: [251, 228, 225] }
           };
           var c = estadoColors[key];
@@ -1154,7 +1205,7 @@
       var hay = ((r.solicitante || '') + ' ' + (r.empresa || '') + ' ' + (r.cc || '') + ' ' + itemsText).toLowerCase();
       if (hay.indexOf(q) === -1) return false;
     }
-    if (filterEstado.value && r.estado !== filterEstado.value) return false;
+    if (!matchEstado(r, filterEstado.value)) return false;
     if (filterTipo.value && (r.tipo === 'Normal' ? 'Ordinaria' : r.tipo) !== filterTipo.value) return false;
     if (!PeriodoFiltro.match(fechaReq(r))) return false;
     return true;
@@ -1792,15 +1843,15 @@
 
     var estadoSel = document.createElement('select');
     estadoSel.className = 'estado';
-    ['pendiente', 'autorizada', 'rechazada'].forEach(function (v) {
+    ESTADOS.forEach(function (x) {
       var opt = document.createElement('option');
-      opt.value = v; opt.textContent = ESTADO_LABEL[v];
-      if (v === r.estado) opt.selected = true;
+      opt.value = x[0]; opt.textContent = x[0];
+      if (x[0] === estadoNorm(r.estado)) opt.selected = true;
       estadoSel.appendChild(opt);
     });
-    estadoSel.dataset.v = r.estado;
+    estadoSel.dataset.v = estadoCat(r.estado);
     estadoSel.addEventListener('change', function () {
-      estadoSel.dataset.v = estadoSel.value;
+      estadoSel.dataset.v = estadoCat(estadoSel.value);
       scheduleUpdate(r.id, 'estado', estadoSel.value);
     });
 
