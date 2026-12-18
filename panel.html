@@ -1200,6 +1200,8 @@
       box.appendChild(wrap);
     }
     if (ex.categoria) bloque('Categor\u00eda', [{ k: 'Tipo', v: ex.categoria }]);
+    if (ex.fueraDeTiempo) bloque('Fuera de fechas de recepci\u00f3n', [{ k: 'Aviso', v: 'Se registr\u00f3 como Extraordinaria por cargarse en destiempo; no se garantiza el abastecimiento.' }]);
+    if (ex.aceptoResponsabilidad) { var tAc = Date.parse(ex.aceptoResponsabilidad); bloque('Responsabilidad', [{ k: 'Acept\u00f3 la responsabilidad y confirm\u00f3 autorizaci\u00f3n de su jefe inmediato', v: isNaN(tAc) ? 'S\u00ed' : fmtTime(tAc) }]); }
     var porInsumo = (ex.insumos || []).filter(function (x) { return x && x.presupuesto; }).map(function (x) { return { k: x.insumo, v: x.presupuesto + ' ' + (ex.moneda || 'MXN') }; });
     bloque('Presupuesto por insumo', porInsumo);
     var t = ex.transporte;
@@ -1671,6 +1673,7 @@
     detailObra.textContent = fmtVal(r.obra);
     detailInsumo.textContent = fmtVal(r.insumo);
     detailPresupuesto.textContent = fmtVal(r.presupuesto);
+    detailPresupuesto.parentElement.style.display = r.presupuesto ? '' : 'none';
     renderDetailExtra(r);
     detailOficina.textContent = fmtVal(r.oficina);
     detailFecha.textContent = r.fecha || fmtTime(r.receivedAt) || '—';
@@ -1692,6 +1695,7 @@
       var cf = compras[String(i)];
       rowsHtml += '<tr class="' + (cf ? 'is-comprado' : '') + '"><td class="chk"><input type="checkbox" class="comprado" data-idx="' + i + '"' + (cf ? ' checked' : '') + ' aria-label="Marcar producto como comprado"></td><td>' + (it.cantidad || '') + '</td><td>' + (it.unidad || '') + '</td><td>' + (it.descripcion || '') +
         (cf ? '<span class="comprado-fecha">Comprado ' + fmtCompra(cf) + '</span>' : '') +
+        (it.insumo ? '<div class="just">Insumo: ' + String(it.insumo).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</div>' : '') +
         (it.justificacion ? '<div class="just">' + it.justificacion + '</div>' : '') + imgsHtml + '</td><td>' + (it.prioridad || '') + '</td></tr>';
     });
     rowsHtml += '</tbody></table>';
@@ -1756,6 +1760,7 @@
     if (r.autoriza) metaParts.push('Autoriza: ' + r.autoriza);
     if (r.obra) metaParts.push('Obra: ' + r.obra);
     if (r.insumo) metaParts.push('Insumo: ' + r.insumo);
+    if (r.extra && r.extra.fueraDeTiempo) metaParts.push('Fuera de fechas de recepci\u00f3n');
     if (r.presupuesto) metaParts.push('Presupuesto: ' + r.presupuesto);
     if (r.oficina) metaParts.push(r.oficina);
     if (r.contacto) metaParts.push(r.contacto);
@@ -1773,6 +1778,7 @@
         }).join('') + '</div>';
       }
       rowsHtml += '<tr><td>' + (it.cantidad || '') + '</td><td>' + (it.unidad || '') + '</td><td>' + (it.descripcion || '') +
+        (it.insumo ? '<div class="just">Insumo: ' + String(it.insumo).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</div>' : '') +
         (it.justificacion ? '<div class="just">' + it.justificacion + '</div>' : '') + imgsHtml + '</td><td>' + (it.prioridad || '') + '</td></tr>';
     });
     rowsHtml += '</tbody>';
