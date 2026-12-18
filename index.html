@@ -188,7 +188,7 @@
   .insumo-presu input { flex: 1; min-width: 0; }
   .insumo-presu span { font-size: 13px; color: var(--ink-soft); }
   .insumo-resumen { font-size: 12.5px; color: var(--ink-soft); margin-top: 8px; }
-  .item-insumo { margin-top: 10px; }
+  .item-insumo { margin: 0 0 12px; }
   .ventana-aviso { margin-top: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--turquoise) 8%, var(--surface)); font-size: 13px; line-height: 1.45; color: var(--ink); }
   .ventana-aviso.fuera { border-color: #B3261E; background: color-mix(in srgb, #B3261E 8%, var(--surface)); }
   .ventana-aviso b { font-weight: 700; }
@@ -481,7 +481,7 @@
         <button type="button" id="add-item-btn">+ Agregar material</button>
       </div>
 
-      <label class="ack" id="ack-wrap" for="f-ack"><input type="checkbox" id="f-ack" name="ack"><span>Asumo la responsabilidad de lo que implica solicitar estos materiales y confirmo que cuento con la autorización de mi jefe inmediato para hacer esta solicitud.</span></label>
+      <label class="ack" id="ack-wrap" for="f-ack"><input type="checkbox" id="f-ack" name="ack"><span>Confirmo que esta solicitud es correcta, asumo la responsabilidad correspondiente y cuento con el visto bueno de mi jefe inmediato.</span></label>
 
       <p class="error-msg" id="error-msg">Por favor completa todos los campos requeridos, incluyendo al menos un material con cantidad, unidad, descripción y prioridad. Cada insumo debe elegirse de la lista del buscador.</p>
 
@@ -738,12 +738,12 @@
         '<span class="item-num">Material #<span class="row-index"></span></span>' +
         '<button type="button" class="item-remove">Quitar</button>' +
       '</div>' +
+      '<div class="field item-insumo"><label>Insumo a utilizar</label><div class="insumo-combo"><input type="text" class="f-insumo-item" placeholder="Busca por nombre o clave del insumo" autocomplete="off" role="combobox" aria-autocomplete="list"></div></div>' +
       '<div class="item-grid">' +
         '<div class="field"><label>Cantidad</label><input type="number" min="0" step="any" class="f-cantidad" required></div>' +
         '<div class="field"><label>Unidad</label><input type="text" class="f-unidad" placeholder="Pza, caja, m..." required></div>' +
         '<div class="field desc-cell"><label>Descripción</label><input type="text" class="f-descripcion" placeholder="Qué es y para qué se usa" required></div>' +
       '</div>' +
-      '<div class="field item-insumo"><label>Insumo a utilizar</label><div class="insumo-combo"><input type="text" class="f-insumo-item" placeholder="Busca por nombre o clave del insumo" autocomplete="off" role="combobox" aria-autocomplete="list"></div></div>' +
       '<div class="item-grid2">' +
         '<div class="field"><label>Justificación <span class="opt">(opcional)</span></label><textarea class="f-justificacion" placeholder="Por qué se necesita"></textarea></div>' +
         '<div class="field">' +
@@ -992,7 +992,7 @@
     var ackWrap = document.getElementById('ack-wrap');
     ackWrap.classList.toggle('invalido', !ackEl.checked);
     var extraError = '';
-    if (!ackEl.checked) extraError = 'Para enviar, marca la casilla donde asumes la responsabilidad de la solicitud y confirmas la autorización de tu jefe inmediato.';
+    if (!ackEl.checked) extraError = 'Para enviar, marca la casilla donde confirmas que la solicitud es correcta, asumes la responsabilidad y cuentas con el visto bueno de tu jefe inmediato.';
     var transporte = null, itinFile = null;
     if (categoria === 'Transportación') {
       var dT = function (id) { return document.getElementById(id).value.trim(); };
@@ -1036,7 +1036,7 @@
       solicitante: solicitante, autoriza: autoriza, contacto: contacto, empresa: empresa, cc: cc,
       obra: obra, insumo: insumo, insumoItems: insumoItems, insumoPresupuestos: [], transporte: transporte, presupuesto: '', oficina: oficina, tipo: tipo, categoria: categoria, items: processedItems,
       fueraDeTiempo: fueraDeTiempo, aceptoResponsabilidad: new Date().toISOString(),
-      estado: 'pendiente'
+      estado: 'Pendiente - En revisión'
     };
 
     var usedServerFolio = false;
