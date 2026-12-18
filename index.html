@@ -188,6 +188,23 @@
   .insumo-presu input { flex: 1; min-width: 0; }
   .insumo-presu span { font-size: 13px; color: var(--ink-soft); }
   .insumo-resumen { font-size: 12.5px; color: var(--ink-soft); margin-top: 8px; }
+  .item-insumo { margin-top: 10px; }
+  .ventana-aviso { margin-top: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--turquoise) 8%, var(--surface)); font-size: 13px; line-height: 1.45; color: var(--ink); }
+  .ventana-aviso.fuera { border-color: #B3261E; background: color-mix(in srgb, #B3261E 8%, var(--surface)); }
+  .ventana-aviso b { font-weight: 700; }
+  .ventana-aviso p { margin: 0 0 6px; }
+  .ventana-aviso p:last-of-type { margin-bottom: 0; }
+  .ventana-aviso details { margin-top: 8px; }
+  .ventana-aviso summary { cursor: pointer; font-weight: 600; font-size: 12.5px; }
+  .cal-wrap { overflow-x: auto; margin-top: 8px; }
+  .cal-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .cal-table th, .cal-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .cal-table th { font-size: 11px; color: var(--ink-soft); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .cal-table tr.sel td { background: color-mix(in srgb, var(--turquoise) 22%, transparent); font-weight: 600; }
+  .pill-grid.locked .pill { opacity: .7; cursor: not-allowed; }
+  .ack { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); font-weight: 500; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+  .ack input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--turquoise-deep); cursor: pointer; }
+  .ack.invalido { border-color: #B3261E; }
   .insumo-resumen.excede { color: #B3261E; font-weight: 600; }
   .transporte-box { margin: 0 0 18px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--turquoise) 7%, var(--surface)); }
   .transporte-box h3 { margin: 0 0 2px; font-size: 14px; color: var(--ink); }
@@ -441,24 +458,6 @@
           </div>
         </div>
 
-        <div class="row2">
-          <div class="field">
-            <label for="f-insumo-cantidad">Insumo a utilizar</label>
-            <input type="number" id="f-insumo-cantidad" name="insumo_cantidad" min="1" max="30" step="1" placeholder="Insumos" required>
-            <div class="insumo-items" id="insumo-items"></div>
-            <div class="insumo-resumen" id="insumo-resumen" hidden></div>
-          </div>
-          <div class="field">
-            <label for="f-presupuesto">Presupuesto disponible total</label>
-            <div class="presupuesto-row">
-              <input type="text" id="f-presupuesto" name="presupuesto" placeholder="Ej. 5,000.00">
-              <select id="f-moneda" name="moneda" disabled>
-                <option value="MXN" selected>MXN</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
         <div class="field">
           <label for="f-oficina">Oficina / Ubicación <span class="opt">(opcional)</span></label>
           <input type="text" id="f-oficina" name="oficina" placeholder="Ej. Oficina Félix Ortega">
@@ -470,6 +469,7 @@
             <label class="pill" data-kind="normal"><input type="radio" name="tipo" value="Ordinaria" checked><span class="dot"></span><span>Ordinaria<small>Compra dentro del flujo habitual</small></span></label>
             <label class="pill" data-kind="extra"><input type="radio" name="tipo" value="Extraordinaria"><span class="dot"></span><span>Extraordinaria<small>Urgente o fuera de presupuesto ordinario</small></span></label>
           </div>
+          <div class="ventana-aviso" id="ventana-aviso" role="status" hidden></div>
         </div>
       </fieldset>
 
@@ -480,6 +480,8 @@
         <div id="items-wrap"></div>
         <button type="button" id="add-item-btn">+ Agregar material</button>
       </div>
+
+      <label class="ack" id="ack-wrap" for="f-ack"><input type="checkbox" id="f-ack" name="ack"><span>Asumo la responsabilidad de lo que implica solicitar estos materiales y confirmo que cuento con la autorización de mi jefe inmediato para hacer esta solicitud.</span></label>
 
       <p class="error-msg" id="error-msg">Por favor completa todos los campos requeridos, incluyendo al menos un material con cantidad, unidad, descripción y prioridad. Cada insumo debe elegirse de la lista del buscador.</p>
 
@@ -525,9 +527,6 @@
   });
   var itemsWrap = document.getElementById('items-wrap');
   var addItemBtn = document.getElementById('add-item-btn');
-  var insumoCantidadInput = document.getElementById('f-insumo-cantidad');
-  var insumoItemsWrap = document.getElementById('insumo-items');
-  var presupuestoInput = document.getElementById('f-presupuesto');
 
   var DEST_EMAILS = ['oscar.cota.gfm@gmail.com', 'aux.adm.gfm@gmail.com'];
   // Pega aquí la URL de tu Web App de Google Apps Script (Code.gs) cuando la despliegues.
@@ -600,92 +599,99 @@
     });
   }
 
-  function renderInsumoItems(n) {
-    n = Math.max(0, Math.min(30, n || 0));
-    var current = insumoItemsWrap.querySelectorAll('.f-insumo-item');
-    while (current.length > n) {
-      insumoItemsWrap.removeChild(insumoItemsWrap.lastElementChild);
-      current = insumoItemsWrap.querySelectorAll('.f-insumo-item');
-    }
-    for (var i = current.length; i < n; i++) {
-      var row = document.createElement('div');
-      row.className = 'insumo-row';
-      var combo = document.createElement('div');
-      combo.className = 'insumo-combo';
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'f-insumo-item';
-      input.name = 'insumo_item_' + (i + 1);
-      input.placeholder = 'Insumo #' + (i + 1) + ' — busca por nombre o clave';
-      input.autocomplete = 'off';
-      input.setAttribute('role', 'combobox');
-      input.setAttribute('aria-autocomplete', 'list');
-      combo.appendChild(input);
-      row.appendChild(combo);
-      var pw = document.createElement('div');
-      pw.className = 'insumo-presu';
-      var pi = document.createElement('input');
-      pi.type = 'text';
-      pi.className = 'f-insumo-presu';
-      pi.name = 'insumo_presu_' + (i + 1);
-      pi.placeholder = 'Presupuesto para este insumo';
-      pi.autocomplete = 'off';
-      pi.inputMode = 'decimal';
-      pi.setAttribute('aria-label', 'Presupuesto para este insumo #' + (i + 1));
-      pi.addEventListener('input', function (ev) { ev.target.value = formatPresupuesto(ev.target.value); actualizarResumenPresu(); });
-      var ps = document.createElement('span');
-      ps.textContent = 'MXN';
-      pw.appendChild(pi);
-      pw.appendChild(ps);
-      row.appendChild(pw);
-      insumoItemsWrap.appendChild(row);
-      attachInsumoCombo(input, combo);
-    }
-  }
-
-  insumoCantidadInput.addEventListener('input', function () {
-    renderInsumoItems(parseInt(insumoCantidadInput.value, 10));
-    actualizarResumenPresu();
-  });
-
-  function formatPresupuesto(raw) {
-    var digits = raw.replace(/[^\d.]/g, '');
-    var firstDot = digits.indexOf('.');
-    if (firstDot !== -1) {
-      digits = digits.slice(0, firstDot + 1) + digits.slice(firstDot + 1).replace(/\./g, '');
-    }
-    if (!digits || digits === '.') return '';
-    var parts = digits.split('.');
-    var intPart = parts[0].replace(/^0+(?=\d)/, '');
-    if (!intPart) intPart = '0';
-    var formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    var result = '$' + formattedInt;
-    if (parts.length > 1) result += '.' + parts[1].slice(0, 2);
-    return result;
-  }
-
-  presupuestoInput.addEventListener('input', function () {
-    presupuestoInput.value = formatPresupuesto(presupuestoInput.value);
-    actualizarResumenPresu();
-  });
-
-  function montoNum(s) { var n = parseFloat(String(s || '').replace(/[^\d.]/g, '')); return isNaN(n) ? 0 : n; }
   function fmtMonto(n) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function fmtFechaIso(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? (m[3] + '/' + m[2] + '/' + m[1]) : (s || ''); }
-  function actualizarResumenPresu() {
-    var res = document.getElementById('insumo-resumen');
-    if (!res) return;
-    var els = insumoItemsWrap.querySelectorAll('.f-insumo-presu');
-    var suma = 0, algo = false;
-    Array.prototype.forEach.call(els, function (e) { if (e.value) algo = true; suma += montoNum(e.value); });
-    if (!algo) { res.hidden = true; res.classList.remove('excede'); return; }
-    var total = montoNum(presupuestoInput.value);
-    res.hidden = false;
-    if (!total) { res.textContent = 'Asignado a insumos: ' + fmtMonto(suma) + ' MXN. Captura el presupuesto disponible total.'; res.classList.add('excede'); return; }
-    var resta = total - suma;
-    if (resta < -0.005) { res.textContent = 'Asignado ' + fmtMonto(suma) + ' de ' + fmtMonto(total) + ' MXN: te pasas por ' + fmtMonto(-resta) + '.'; res.classList.add('excede'); }
-    else { res.textContent = 'Asignado ' + fmtMonto(suma) + ' de ' + fmtMonto(total) + ' MXN · por asignar ' + fmtMonto(resta) + '.'; res.classList.remove('excede'); }
+
+  // ---- Calendario de recepción de requisiciones 2027 ----
+  // [inicio recepción, fin recepción, fecha límite de abastecimiento] (5 días hábiles de recepción + 5 días hábiles de abastecimiento)
+  var CAL_REQ = [
+    ['2027-01-25', '2027-01-29', '2027-02-05'], ['2027-02-22', '2027-02-26', '2027-03-05'], ['2027-03-29', '2027-04-02', '2027-04-09'],
+    ['2027-04-26', '2027-04-30', '2027-05-07'], ['2027-05-31', '2027-06-04', '2027-06-11'], ['2027-06-28', '2027-07-02', '2027-07-09'],
+    ['2027-07-26', '2027-07-30', '2027-08-06'], ['2027-08-30', '2027-09-03', '2027-09-10'], ['2027-09-27', '2027-10-01', '2027-10-08'],
+    ['2027-10-25', '2027-10-29', '2027-11-05'], ['2027-11-29', '2027-12-03', '2027-12-10'], ['2027-12-27', '2027-12-31', '2028-01-07']
+  ];
+  var CAL_DESDE = '2027-01-01', CAL_HASTA = '2027-12-31'; // fuera de este rango no se evalúa (calendario pendiente)
+  var DIAS_ES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var MESES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function isoParts(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return { y: +m[1], m: +m[2], d: +m[3] }; }
+  function fCorta(iso) { var q = isoParts(iso); return DIAS_ES[new Date(q.y, q.m - 1, q.d).getDay()] + ' ' + q.d + ' ' + MESES_ES[q.m - 1]; }
+  function fLarga(iso) { var q = isoParts(iso); return fCorta(iso) + ' ' + q.y; }
+  function rangoRecep(w) { return fCorta(w[0]) + ' – ' + fCorta(w[1]); }
+  function hoyIso() {
+    try {
+      var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      if (/^\d{4}-\d{2}-\d{2}$/.test(p)) return p;
+    } catch (e) { /* usa la fecha del equipo */ }
+    var d = new Date(), z = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
   }
+  function estadoVentana() {
+    var hoy = hoyIso();
+    if (hoy < CAL_DESDE || hoy > CAL_HASTA) return { activo: false, hoy: hoy };
+    for (var i = 0; i < CAL_REQ.length; i++) {
+      if (hoy >= CAL_REQ[i][0] && hoy <= CAL_REQ[i][1]) return { activo: true, dentro: true, w: CAL_REQ[i], hoy: hoy };
+    }
+    var prox = null;
+    for (var k = 0; k < CAL_REQ.length; k++) { if (CAL_REQ[k][0] > hoy) { prox = CAL_REQ[k]; break; } }
+    return { activo: true, dentro: false, prox: prox, hoy: hoy };
+  }
+  var ventanaAviso = document.getElementById('ventana-aviso');
+  var tipoGrid = document.querySelector('.pill-grid[aria-label="Tipo de solicitud"]');
+  function tablaCalendario(sel) {
+    var det = document.createElement('details');
+    var sm = document.createElement('summary');
+    sm.textContent = 'Ver calendario de recepción 2027';
+    det.appendChild(sm);
+    var wrap = document.createElement('div'); wrap.className = 'cal-wrap';
+    var t = document.createElement('table'); t.className = 'cal-table';
+    var th = document.createElement('thead'); var trh = document.createElement('tr');
+    ['Recepción (5 días hábiles)', 'Fecha límite de abastecimiento'].forEach(function (h) { var c = document.createElement('th'); c.textContent = h; trh.appendChild(c); });
+    th.appendChild(trh); t.appendChild(th);
+    var tb = document.createElement('tbody');
+    CAL_REQ.forEach(function (w) {
+      var tr = document.createElement('tr');
+      if (sel && sel[0] === w[0]) tr.className = 'sel';
+      var a = document.createElement('td'); a.textContent = rangoRecep(w);
+      var b = document.createElement('td'); b.textContent = fLarga(w[2]);
+      tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); det.appendChild(wrap);
+    return det;
+  }
+  function pTexto(html) { var p = document.createElement('p'); p.innerHTML = html; return p; }
+  // Actualiza el aviso y, si la fecha de hoy está fuera de recepción, fija la solicitud como Extraordinaria.
+  function syncVentana() {
+    var v = estadoVentana();
+    var radios = form.querySelectorAll('[name="tipo"]');
+    ventanaAviso.innerHTML = '';
+    ventanaAviso.classList.remove('fuera');
+    if (!v.activo) {
+      ventanaAviso.hidden = true;
+      Array.prototype.forEach.call(radios, function (r) { r.disabled = false; });
+      if (tipoGrid) tipoGrid.classList.remove('locked');
+      return v;
+    }
+    ventanaAviso.hidden = false;
+    if (v.dentro) {
+      ventanaAviso.appendChild(pTexto('<b>Estás dentro del periodo de recepción</b> (' + rangoRecep(v.w) + '). Fecha límite de abastecimiento: <b>' + fLarga(v.w[2]) + '</b>.'));
+      ventanaAviso.appendChild(tablaCalendario(v.w));
+      Array.prototype.forEach.call(radios, function (r) { r.disabled = false; });
+      if (tipoGrid) tipoGrid.classList.remove('locked');
+    } else {
+      ventanaAviso.classList.add('fuera');
+      ventanaAviso.appendChild(pTexto('<b>Fuera de las fechas de recepción.</b> Esta requisición se registrará como <b>Extraordinaria</b> y <b>no se garantiza su abastecimiento</b> por cargarse en destiempo.'));
+      ventanaAviso.appendChild(pTexto('Días hábiles para solicitar mercancía: los <b>5 días hábiles previos al cierre de cada mes</b> (lunes a viernes); el abastecimiento se cubre en los 5 días hábiles siguientes.' + (v.prox ? ' <b>Próxima recepción: ' + rangoRecep(v.prox) + ' ' + isoParts(v.prox[1]).y + '</b> (abastecimiento hasta ' + fLarga(v.prox[2]) + ').' : ' No hay más fechas de recepción en el calendario 2027.')));
+      ventanaAviso.appendChild(tablaCalendario(v.prox));
+      var ext = form.querySelector('[name="tipo"][value="Extraordinaria"]');
+      if (ext) ext.checked = true;
+      Array.prototype.forEach.call(radios, function (r) { r.disabled = true; });
+      if (tipoGrid) tipoGrid.classList.add('locked');
+    }
+    return v;
+  }
+  syncVentana();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncVentana(); });
+  form.addEventListener('reset', function () { setTimeout(syncVentana, 0); });
 
   // Datos del viaje (solo si la categoría es Transportación)
   var transporteBox = document.getElementById('transporte-box');
@@ -737,6 +743,7 @@
         '<div class="field"><label>Unidad</label><input type="text" class="f-unidad" placeholder="Pza, caja, m..." required></div>' +
         '<div class="field desc-cell"><label>Descripción</label><input type="text" class="f-descripcion" placeholder="Qué es y para qué se usa" required></div>' +
       '</div>' +
+      '<div class="field item-insumo"><label>Insumo a utilizar</label><div class="insumo-combo"><input type="text" class="f-insumo-item" placeholder="Busca por nombre o clave del insumo" autocomplete="off" role="combobox" aria-autocomplete="list"></div></div>' +
       '<div class="item-grid2">' +
         '<div class="field"><label>Justificación <span class="opt">(opcional)</span></label><textarea class="f-justificacion" placeholder="Por qué se necesita"></textarea></div>' +
         '<div class="field">' +
@@ -754,6 +761,7 @@
       '</div>';
 
     itemsWrap.appendChild(row);
+    attachInsumoCombo(row.querySelector('.f-insumo-item'), row.querySelector('.insumo-combo'));
     row.querySelector('.item-remove').addEventListener('click', function () {
       if (itemsWrap.children.length <= 1) return;
       row.remove();
@@ -886,8 +894,12 @@
       var prioridad = r.querySelector('.f-prioridad').value;
       var sku = r.querySelector('.f-sku').value.trim();
       var justificacion = r.querySelector('.f-justificacion').value.trim();
-      if (!cantidad || !unidad || !descripcion || !prioridad) { valid = false; }
-      items.push({ row: r, cantidad: cantidad, unidad: unidad, descripcion: descripcion, sku: sku, justificacion: justificacion, prioridad: prioridad });
+      var insEl = r.querySelector('.f-insumo-item');
+      var insumoC = insumoCanon(insEl.value);
+      if (insumoC) insEl.value = insumoC;
+      insEl.classList.toggle('invalido', !insumoC);
+      if (!cantidad || !unidad || !descripcion || !prioridad || !insumoC) { valid = false; }
+      items.push({ row: r, cantidad: cantidad, unidad: unidad, descripcion: descripcion, insumo: insumoC, sku: sku, justificacion: justificacion, prioridad: prioridad });
     });
     return { items: items, valid: valid };
   }
@@ -926,10 +938,9 @@
       'Empresa: ' + t.empresa,
       'Centro de costo (CC): ' + t.cc,
       'Obra: ' + (t.obra || '—'),
-      'Insumo a utilizar: ' + t.insumo,
-      'Presupuesto disponible total: ' + (t.presupuesto ? (t.presupuesto + ' ' + t.moneda) : '—'),
+      'Insumo(s) a utilizar: ' + t.insumo,
       'Oficina / Ubicación: ' + (t.oficina || '—'),
-      'Tipo de solicitud: ' + t.tipo,
+      'Tipo de solicitud: ' + t.tipo + (t.fueraDeTiempo ? ' (fuera de fechas de recepción: no se garantiza el abastecimiento)' : ''),
       'Categoría: ' + t.categoria,
       '',
       'Materiales / servicios solicitados:'
@@ -938,6 +949,7 @@
     t.items.forEach(function (it, i) {
       lines.push('');
       lines.push((i + 1) + '. ' + it.cantidad + ' ' + it.unidad + ' — ' + it.descripcion);
+      if (it.insumo) lines.push('   Insumo: ' + it.insumo);
       if (it.sku) lines.push('   SKU/clave: ' + it.sku);
       lines.push('   Prioridad: ' + it.prioridad);
       if (it.justificacion) lines.push('   Justificación: ' + it.justificacion);
@@ -966,26 +978,21 @@
     var empresa = fieldValue('empresa');
     var cc = fieldValue('cc');
     var obra = fieldValue('obra');
-    var insumoCantidad = fieldValue('insumo_cantidad');
-    var insumoItemEls = Array.prototype.slice.call(insumoItemsWrap.querySelectorAll('.f-insumo-item'));
-    var insumoItems = insumoItemEls.map(function (el) { var c = insumoCanon(el.value); if (c) el.value = c; return c; });
-    insumoItemEls.forEach(function (el, i) { el.classList.toggle('invalido', !insumoItems[i]); });
-    var insumoItemsValid = !!insumoCantidad && insumoItems.length === parseInt(insumoCantidad, 10) && insumoItems.every(Boolean);
-    var insumo = insumoItems.filter(Boolean).join(', ');
-    var presupuesto = fieldValue('presupuesto');
-    var moneda = fieldValue('moneda');
+    var ventana = syncVentana();
+    var fueraDeTiempo = !!(ventana.activo && !ventana.dentro);
     var oficina = fieldValue('oficina');
-    var tipo = fieldValue('tipo');
+    var tipo = fueraDeTiempo ? 'Extraordinaria' : fieldValue('tipo');
     var categoria = fieldValue('categoria');
     var itemsResult = collectItems();
-
-    var insumoPresus = insumoItemEls.map(function (el) { var row = el.closest('.insumo-row'); var p = row && row.querySelector('.f-insumo-presu'); return p ? p.value.trim() : ''; });
-    var sumaPresus = insumoPresus.reduce(function (a, v) { return a + montoNum(v); }, 0);
-    var algunPresu = insumoPresus.some(Boolean);
-    var totalPresu = montoNum(presupuesto);
+    var insumoItemsValid = itemsResult.items.length > 0 && itemsResult.items.every(function (it) { return !!it.insumo; });
+    var insumoItems = [];
+    itemsResult.items.forEach(function (it) { if (it.insumo && insumoItems.indexOf(it.insumo) === -1) insumoItems.push(it.insumo); });
+    var insumo = insumoItems.join(', ');
+    var ackEl = document.getElementById('f-ack');
+    var ackWrap = document.getElementById('ack-wrap');
+    ackWrap.classList.toggle('invalido', !ackEl.checked);
     var extraError = '';
-    if (algunPresu && !totalPresu) extraError = 'Captura el presupuesto disponible total para repartirlo entre los insumos.';
-    else if (algunPresu && sumaPresus > totalPresu + 0.005) extraError = 'La suma del presupuesto de los insumos (' + fmtMonto(sumaPresus) + ') supera el presupuesto disponible total (' + fmtMonto(totalPresu) + ').';
+    if (!ackEl.checked) extraError = 'Para enviar, marca la casilla donde asumes la responsabilidad de la solicitud y confirmas la autorización de tu jefe inmediato.';
     var transporte = null, itinFile = null;
     if (categoria === 'Transportación') {
       var dT = function (id) { return document.getElementById(id).value.trim(); };
@@ -1027,7 +1034,8 @@
       id: makeFolio(),
       fecha: new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }),
       solicitante: solicitante, autoriza: autoriza, contacto: contacto, empresa: empresa, cc: cc,
-      obra: obra, insumo: insumo, insumoCantidad: insumoCantidad, insumoItems: insumoItems, insumoPresupuestos: insumoPresus, transporte: transporte, presupuesto: presupuesto, moneda: moneda, oficina: oficina, tipo: tipo, categoria: categoria, items: processedItems,
+      obra: obra, insumo: insumo, insumoItems: insumoItems, insumoPresupuestos: [], transporte: transporte, presupuesto: '', oficina: oficina, tipo: tipo, categoria: categoria, items: processedItems,
+      fueraDeTiempo: fueraDeTiempo, aceptoResponsabilidad: new Date().toISOString(),
       estado: 'pendiente'
     };
 
@@ -1066,9 +1074,9 @@
       ['Solicita', req.solicitante], ['Autoriza', req.autoriza], ['Empresa', req.empresa],
       ['Centro de costo', req.cc], ['Tipo', req.tipo], ['Categoría', req.categoria],
       ['Obra / Oficina', [req.obra, req.oficina].filter(Boolean).join(' · ') || '—'],
-      ['Insumo a utilizar', req.insumo], ['Presupuesto disponible total', req.presupuesto ? (req.presupuesto + ' ' + req.moneda) : '—'],
+      ['Insumo(s) a utilizar', req.insumo],
       ['Contacto', req.contacto]
-    ].concat(resumenExtra(req)).forEach(function (pair) {
+    ].concat(req.fueraDeTiempo ? [['Fuera de fechas de recepción', 'Sí: no se garantiza el abastecimiento']] : []).concat(resumenExtra(req)).forEach(function (pair) {
       var row = document.createElement('div');
       var dt = document.createElement('dt'); dt.textContent = pair[0];
       var dd = document.createElement('dd'); dd.textContent = pair[1];
@@ -1076,9 +1084,10 @@
       confirmSummary.appendChild(row);
     });
 
-    var rowsHtml = '<thead><tr><th>Cant.</th><th>Unidad</th><th>Descripción</th><th>Prioridad</th></tr></thead><tbody>';
+    var escH = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var rowsHtml = '<thead><tr><th>Cant.</th><th>Unidad</th><th>Descripción</th><th>Insumo</th><th>Prioridad</th></tr></thead><tbody>';
     req.items.forEach(function (it) {
-      rowsHtml += '<tr><td>' + it.cantidad + '</td><td>' + it.unidad + '</td><td>' + it.descripcion + '</td><td>' + it.prioridad + '</td></tr>';
+      rowsHtml += '<tr><td>' + escH(it.cantidad) + '</td><td>' + escH(it.unidad) + '</td><td>' + escH(it.descripcion) + '</td><td>' + escH(it.insumo) + '</td><td>' + escH(it.prioridad) + '</td></tr>';
     });
     rowsHtml += '</tbody>';
     confirmItemsTable.innerHTML = rowsHtml;
@@ -1087,7 +1096,7 @@
     confirmView.hidden = false;
 
     if (usedServerFolio) {
-      confirmText.textContent = 'Tu requisición ya llegó a Administración automáticamente y quedó registrada en el panel.';
+      confirmText.textContent = 'Tu requisición ya llegó a Administración automáticamente y quedó registrada en el panel.' + (req.fueraDeTiempo ? ' Se registró como Extraordinaria por cargarse fuera de las fechas de recepción: no se garantiza su abastecimiento.' : '');
       resendBtn.hidden = true;
     } else {
       confirmText.textContent = 'Se abrió tu programa de correo con la requisición ya redactada. Solo confirma el envío ahí para que llegue a Administración. Si no se abrió nada, usa el botón de abajo.';
@@ -1104,9 +1113,9 @@
     itemsWrap.innerHTML = '';
     itemCount = 0;
     addItemRow();
-    insumoItemsWrap.innerHTML = '';
     syncTransporte();
-    actualizarResumenPresu();
+    syncVentana();
+    document.getElementById('ack-wrap').classList.remove('invalido');
     errorMsg.classList.remove('show');
     confirmView.hidden = true;
     form.hidden = false;
